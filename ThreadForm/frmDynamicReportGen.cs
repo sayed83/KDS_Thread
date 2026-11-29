@@ -37,6 +37,9 @@ namespace KDS_Thread.ThreadForm
         private bool loadingReports;
         private int paramRowCount;
 
+        // Designer layout, captured on Load, so the form can grow for many parameters and shrink back
+        private int baseHostHeight, baseCardHeight, basePreviewTop, baseRefreshTop, baseFormHeight;
+
         // Parameter definitions + the control created for each one, for the selected report
         private readonly List<ReportParamDef> currentParams = new List<ReportParamDef>();
 
@@ -57,6 +60,14 @@ namespace KDS_Thread.ThreadForm
 
         private void frmDynamicReportGen_Load(object sender, EventArgs e)
         {
+            // Parameters must always be visible: no scrolling, the grid is fitted by FitParameterLayout()
+            pnlHost.AutoScroll = false;
+            baseHostHeight = pnlHost.Height;
+            baseCardHeight = pnlCard.Height;
+            basePreviewTop = btnPreview.Top;
+            baseRefreshTop = btnRefresh.Top;
+            baseFormHeight = Height;
+
             try
             {
                 try { serverDate = dbConCrUser.GetServerCurrentDateTime().Date; }
@@ -189,6 +200,7 @@ namespace KDS_Thread.ThreadForm
             finally
             {
                 pnlParams.ResumeLayout(true);
+                FitParameterLayout();
             }
         }
 
@@ -222,14 +234,59 @@ namespace KDS_Thread.ThreadForm
             c.Margin = new Padding(2, 5, 2, 5);
             if (!(c is CheckBox))
             {
-                c.BackColor = Color.GhostWhite;
-                c.Width = 200;
+                c.BackColor = Color.GhostWhite; // width is set by FitParameterLayout()
             }
             var cmb = c as ComboBox;
             if (cmb != null) cmb.FlatStyle = FlatStyle.Popup;
 
             pnlParams.Controls.Add(lbl, col, row);
             pnlParams.Controls.Add(c, col + 1, row);
+        }
+
+        /// <summary>
+        /// Keeps every parameter visible regardless of designer column widths or screen scaling:
+        ///  - the 4 grid columns are sized to fill exactly the width of pnlHost (no horizontal scroll)
+        ///  - pnlHost, the card, the buttons and the form are resized to exactly fit the rows (grow or shrink)
+        /// </summary>
+        private void FitParameterLayout()
+        {
+            if (pnlParams.ColumnStyles.Count < 4) return;
+
+            // Label columns: as wide as the widest label
+            int labelW = 60;
+            foreach (Control ctl in pnlParams.Controls)
+            {
+                var lbl = ctl as Label;
+                if (lbl == null || pnlParams.GetColumnSpan(lbl) > 1) continue;
+                labelW = Math.Max(labelW, lbl.PreferredWidth + lbl.Margin.Horizontal);
+            }
+
+            // Input columns: share the remaining width
+            int avail = pnlHost.ClientSize.Width;
+            int inputW = Math.Max(80, (avail - 2 * labelW) / 2);
+
+            pnlParams.SuspendLayout();
+            pnlParams.ColumnStyles[0] = new ColumnStyle(SizeType.Absolute, labelW);
+            pnlParams.ColumnStyles[1] = new ColumnStyle(SizeType.Absolute, inputW);
+            pnlParams.ColumnStyles[2] = new ColumnStyle(SizeType.Absolute, labelW);
+            pnlParams.ColumnStyles[3] = new ColumnStyle(SizeType.Absolute, inputW);
+            foreach (ReportParamDef def in currentParams)
+            {
+                Control c = def.InputControl;
+                if (c == null || c is CheckBox) continue;
+                c.Width = inputW - c.Margin.Horizontal - 2;
+            }
+            pnlParams.ResumeLayout(true);
+
+            // Height: the card hugs its rows (at least one row high) - grows for many parameters, shrinks for few
+            int needed = pnlParams.GetPreferredSize(new Size(avail, 0)).Height;
+            int minHost = cmbReportList.Height + 16;
+            int extra = Math.Max(minHost, needed) + 8 - baseHostHeight;
+            pnlHost.Height = baseHostHeight + extra;
+            pnlCard.Height = baseCardHeight + extra;
+            btnPreview.Top = basePreviewTop + extra;
+            btnRefresh.Top = baseRefreshTop + extra;
+            Height = baseFormHeight + extra;
         }
 
         private Control CreateInputControl(ReportParamDef def)

@@ -815,7 +815,7 @@
             // 
             this.customReportsToolStripMenuItem.Name = "customReportsToolStripMenuItem";
             this.customReportsToolStripMenuItem.Size = new System.Drawing.Size(438, 28);
-            this.customReportsToolStripMenuItem.Text = "Custom Reports";
+            this.customReportsToolStripMenuItem.Text = "Summary Report";
             this.customReportsToolStripMenuItem.Click += new System.EventHandler(this.customReportsToolStripMenuItem_Click);
             // 
             // statusStrip1

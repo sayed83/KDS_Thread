@@ -157,58 +157,96 @@ class Gen {
       RemoveObjects(objCtl, Sec(rcd, secName), o => true);
     ph = Sec(rcd, "Section2"); gh = Sec(rcd, "GroupHeaderSection1"); det = Sec(rcd, "Section3"); rf = Sec(rcd, "Section4");
 
-    // Header: Unit value next to the existing "Unit:" label
+    // Header: "Unit : <value>" on the title line, at the right side of the page
+    var unitLblOld = (RD.TextObject)FindObj(ph, "Text16");
+    var unitLbl = (RD.TextObject)unitLblOld.Clone(true);
+    SetText(unitLbl, "Unit :", RD.CrAlignmentEnum.crAlignmentRight);
+    Place(unitLbl, 8400, 1110, 900, 260);
+    TextFont(unitLbl, true, 0x595959, 9, "Arial");
+    objCtl.Modify(unitLblOld, unitLbl);
     var unit = (RD.FieldObject)unitTpl.Clone(true);
     unit.Name = "UnitValue"; unit.DataSourceName = Fld("Unit");
+    unit.Format.HorizontalAlignment = RD.CrAlignmentEnum.crAlignmentLeft;
+    Place(unit, 9360, 1110, 1560, 260);
+    ApplyFont(unit.FontColor, false, 0x333333, 9, "Arial");
     objCtl.Add(unit, ph, -1);
 
     string grpSumForm = "Sum (" + Fld("SchBalance") + ", " + Fld(groupCol) + ")";
     string allSumForm = "Sum (" + Fld("SchBalance") + ")";
 
-    // Table grid: [ Name (x=120..8160) ][ Total Balance (x=8160..10920) ]
-    // Grid is drawn with line objects; text sits vertically centred inside each cell with a small inset.
-    const int x0 = 120, x1 = 8160, x2 = 10920, rowH = 340, txtH = 221, pad = 80, capTop = 1620;
+    // ------------------------------------------------------------------
+    // Styling
+    //   Table columns: [ SL (x0..xs) ][ Name (xs..x1) ][ Total Balance (x1..x2) ]
+    //   Cells are box objects (shared edges on the same coordinates = single line);
+    //   text is vertically centred inside each cell with a small inset.
+    // ------------------------------------------------------------------
+    const int x0 = 120, xs = 840, x1 = 8160, x2 = 10920, rowH = 340, txtH = 221, pad = 80, capTop = 1640;
     int txtTop = (rowH - txtH) / 2;
-    var lineTpl = (RD.LineObject)FindObj(ph, "Line25").Clone(true);
-    const uint Blue = 0xFF0000; // Crystal colours are BGR
+    const uint Brand = 0x9B6229;      // RGB(41, 98, 155)   - header row, title, rule (Crystal colours are BGR)
+    const uint White = 0xFFFFFF;
+    const uint Stripe = 0xFCF6F2;     // RGB(242, 246, 252) - every 2nd row
+    const uint TotalFill = 0xF7EBDD;  // RGB(221, 235, 247) - grand total row
+    const uint GridLine = 0xC8B9A8;   // RGB(168, 185, 200) - cell borders
+    const uint Ink = 0x333333;        // body text
+    const uint Muted = 0x7F7F7F;      // serial numbers
 
-    // Page header: caption row (bold)
+    // Title: larger, brand blue
+    var t18 = (RD.TextObject)FindObj(ph, "Text18");
+    var t18n = (RD.TextObject)t18.Clone(true);
+    TextFont(t18n, true, Brand, 13, "Segoe UI");
+    t18n.Top = 1040; t18n.Height = 380; t18n.Width = 7000;
+    objCtl.Modify(t18, t18n);
+
+    // Rule under the header: brand blue, thicker, same width as the table
+    var l25 = (RD.LineObject)FindObj(ph, "Line25");
+    var l25n = (RD.LineObject)l25.Clone(true);
+    l25n.LineColor = Brand; l25n.LineThickness = 30; l25n.Left = x0; l25n.Right = x2;
+    objCtl.Modify(l25, l25n);
+
+    // Page header: column header row (brand blue, white bold text)
     secCtl.SetProperty(ph, CrReportSectionPropertyEnum.crReportSectionPropertyHeight, capTop + rowH);
-    var cap1 = (RD.TextObject)textTpl.Clone(true); SetText(cap1, caption, RD.CrAlignmentEnum.crAlignmentLeft);
-    cap1.Name = "CapName"; Place(cap1, x0 + pad, capTop + txtTop, x1 - x0 - 2 * pad, txtH); TextFont(cap1, true, 0);
-    objCtl.Add(cap1, ph, -1);
-    var cap2 = (RD.TextObject)textTpl.Clone(true); SetText(cap2, "Total Balance", RD.CrAlignmentEnum.crAlignmentRight);
-    cap2.Name = "CapBal"; Place(cap2, x1 + pad, capTop + txtTop, x2 - x1 - 2 * pad, txtH); TextFont(cap2, true, 0);
-    objCtl.Add(cap2, ph, -1);
-    Grid(objCtl, ph, lineTpl, "Cap", capTop, rowH, x0, x1, x2, true);
+    ph = Sec(rcd, "Section2");
+    Row(objCtl, ph, "Cap", capTop, rowH, new[] { x0, xs, x1, x2 }, Brand, Brand);
+    AddText(objCtl, ph, textTpl, "CapSl", "SL", RD.CrAlignmentEnum.crAlignmentHorizontalCenter, x0, xs, capTop + txtTop, txtH, pad, true, White);
+    AddText(objCtl, ph, textTpl, "CapName", caption, RD.CrAlignmentEnum.crAlignmentLeft, xs, x1, capTop + txtTop, txtH, pad, true, White);
+    AddText(objCtl, ph, textTpl, "CapBal", "Total Balance", RD.CrAlignmentEnum.crAlignmentRight, x1, x2, capTop + txtTop, txtH, pad, true, White);
 
-    // Group header row: name + balance (regular)
+    // Body rows: two group-header sections, odd rows plain and even rows striped
     secCtl.SetProperty(gh, CrReportSectionPropertyEnum.crReportSectionPropertyHeight, rowH);
-    var nm = (RD.FieldObject)nameTpl.Clone(true);
-    nm.Name = "GrpName"; nm.DataSourceName = "GroupName (" + Fld(groupCol) + ")";
-    Place(nm, x0 + pad, txtTop, x1 - x0 - 2 * pad, txtH); FieldFont(nm, false, 0); NoBorder(nm);
-    objCtl.Add(nm, gh, -1);
-    var gs = (RD.FieldObject)sumTpl.Clone(true);
-    gs.Name = "GrpBalance"; gs.DataSourceName = grpSumForm; gs.Format.HorizontalAlignment = RD.CrAlignmentEnum.crAlignmentRight;
-    Place(gs, x1 + pad, txtTop, x2 - x1 - 2 * pad, txtH); FieldFont(gs, false, 0); NoBorder(gs);
-    objCtl.Add(gs, gh, -1);
-    Grid(objCtl, gh, lineTpl, "Row", 0, rowH, x0, x1, x2, false);
+    RD.Area ghArea = AreaOf(rcd, "GroupHeaderSection1");
+    var ghEven = new RD.Section();
+    ghEven.Kind = RD.CrAreaSectionKindEnum.crAreaSectionKindGroupHeader;
+    ghEven.Name = "GroupHeaderSection1b";
+    ghEven.Height = rowH;
+    secCtl.Add(ghEven, ghArea, -1);
+    gh = Sec(rcd, "GroupHeaderSection1");
+    ghEven = OtherSection(rcd, ghArea, "GroupHeaderSection1");
+
+    SetSuppressFormula(secCtl, gh, "GroupNumber mod 2 = 0");
+    SetSuppressFormula(secCtl, ghEven, "GroupNumber mod 2 = 1");
+    gh = Sec(rcd, "GroupHeaderSection1");
+    ghEven = OtherSection(rcd, ghArea, "GroupHeaderSection1");
+
+    foreach (var pair in new[] { new { S = gh, Fill = White, P = "Odd" }, new { S = ghEven, Fill = Stripe, P = "Even" } }) {
+      Row(objCtl, pair.S, pair.P, 0, rowH, new[] { x0, xs, x1, x2 }, pair.Fill, GridLine);
+      AddField(objCtl, pair.S, sumTpl, pair.P + "Sl", "GroupNumber", RD.CrAlignmentEnum.crAlignmentHorizontalCenter, x0, xs, txtTop, txtH, pad, false, Muted);
+      AddField(objCtl, pair.S, nameTpl, pair.P + "Name", "GroupName (" + Fld(groupCol) + ")", RD.CrAlignmentEnum.crAlignmentLeft, xs, x1, txtTop, txtH, pad, false, Ink);
+      AddField(objCtl, pair.S, sumTpl, pair.P + "Bal", grpSumForm, RD.CrAlignmentEnum.crAlignmentRight, x1, x2, txtTop, txtH, pad, false, Ink);
+    }
 
     // Detail hidden
+    det = Sec(rcd, "Section3");
     var detFmt = (RD.SectionFormat)det.Format.Clone(true);
     detFmt.EnableSuppress = true;
     secCtl.SetProperty(det, CrReportSectionPropertyEnum.crReportSectionPropertyFormat, detFmt);
 
-    // Report footer: grand total row (bold, blue), directly under the last row
+    // Report footer: grand total row (light blue, bold brand blue), directly under the last row
+    rf = Sec(rcd, "Section4");
     secCtl.SetProperty(rf, CrReportSectionPropertyEnum.crReportSectionPropertyHeight, rowH + 120);
-    var gtl = (RD.TextObject)textTpl.Clone(true); SetText(gtl, "Grand Total", RD.CrAlignmentEnum.crAlignmentRight);
-    gtl.Name = "GrandLbl"; Place(gtl, x0 + pad, txtTop, x1 - x0 - 2 * pad, txtH); TextFont(gtl, true, Blue);
-    objCtl.Add(gtl, rf, -1);
-    var gt = (RD.FieldObject)sumTpl.Clone(true);
-    gt.Name = "GrandBalance"; gt.DataSourceName = allSumForm; gt.Format.HorizontalAlignment = RD.CrAlignmentEnum.crAlignmentRight;
-    Place(gt, x1 + pad, txtTop, x2 - x1 - 2 * pad, txtH); FieldFont(gt, true, Blue); NoBorder(gt);
-    objCtl.Add(gt, rf, -1);
-    Grid(objCtl, rf, lineTpl, "Tot", 0, rowH, x0, x1, x2, false);
+    rf = Sec(rcd, "Section4");
+    Row(objCtl, rf, "Tot", 0, rowH, new[] { x0, x1, x2 }, TotalFill, GridLine);
+    AddText(objCtl, rf, textTpl, "GrandLbl", "Grand Total", RD.CrAlignmentEnum.crAlignmentRight, x0, x1, txtTop, txtH, pad, true, Brand);
+    AddField(objCtl, rf, sumTpl, "GrandBalance", allSumForm, RD.CrAlignmentEnum.crAlignmentRight, x1, x2, txtTop, txtH, pad, true, Brand);
 
     if (System.IO.File.Exists(dst)) System.IO.File.Delete(dst);
     rd.SaveAs(dst);
@@ -216,28 +254,71 @@ class Gen {
     Console.WriteLine("Saved " + dst);
   }
 
+  // ---------------------------------------------------------------------
+  // Layout helpers
+  // ---------------------------------------------------------------------
   static void Place(RD.ISCRReportObject o, int left, int top, int width, int height) {
     o.Left = left; o.Top = top; o.Width = width; o.Height = height;
   }
 
-  // One table row = two box objects (name cell, balance cell). Shared edges sit on the same
-  // coordinates, so they print as a single line.
-  static void Grid(ReportObjectController ctl, RD.Section s, RD.LineObject tpl, string prefix,
-                   int top, int h, int x0, int x1, int x2, bool withTop) {
-    AddBox(ctl, s, tpl, prefix + "BoxName", x0, top, x1, top + h);
-    AddBox(ctl, s, tpl, prefix + "BoxBal", x1, top, x2, top + h);
+  // One table row: a box per cell between consecutive x edges
+  static void Row(ReportObjectController ctl, RD.Section s, string prefix, int top, int h, int[] edges, uint fill, uint line) {
+    for (int i = 0; i + 1 < edges.Length; i++) {
+      var b = new RD.BoxObject();
+      b.Name = prefix + "Box" + i; b.SectionName = s.Name; b.EndSectionName = s.Name;
+      b.Left = edges[i]; b.Right = edges[i + 1]; b.Top = top; b.Bottom = top + h;
+      b.LineStyle = RD.CrLineStyleEnum.crLineStyleSingle;
+      b.LineThickness = 10;
+      b.LineColor = line;
+      b.FillColor = fill;
+      ctl.Add(b, s, -1);
+    }
   }
 
-  static void AddBox(ReportObjectController ctl, RD.Section s, RD.LineObject tpl, string name,
-                     int left, int top, int right, int bottom) {
-    var b = new RD.BoxObject();
-    b.Name = name; b.SectionName = s.Name; b.EndSectionName = s.Name;
-    b.Left = left; b.Right = right; b.Top = top; b.Bottom = bottom;
-    b.LineStyle = RD.CrLineStyleEnum.crLineStyleSingle;
-    b.LineThickness = tpl.LineThickness;
-    b.LineColor = tpl.LineColor;
-    b.FillColor = 0xFFFFFF;
-    ctl.Add(b, s, -1);
+  static void AddText(ReportObjectController ctl, RD.Section s, RD.TextObject tpl, string name, string text,
+                      RD.CrAlignmentEnum align, int left, int right, int top, int h, int pad, bool bold, uint color) {
+    var t = (RD.TextObject)tpl.Clone(true);
+    SetText(t, text, align);
+    t.Name = name;
+    Place(t, left + pad, top, right - left - 2 * pad, h);
+    TextFont(t, bold, color, 9, "Arial");
+    NoBorder(t);
+    ctl.Add(t, s, -1);
+  }
+
+  static void AddField(ReportObjectController ctl, RD.Section s, RD.FieldObject tpl, string name, string source,
+                       RD.CrAlignmentEnum align, int left, int right, int top, int h, int pad, bool bold, uint color) {
+    var f = (RD.FieldObject)tpl.Clone(true);
+    f.Name = name;
+    f.DataSourceName = source;
+    f.Format.HorizontalAlignment = align;
+    Place(f, left + pad, top, right - left - 2 * pad, h);
+    ApplyFont(f.FontColor, bold, color, 9, "Arial");
+    NoBorder(f);
+    ctl.Add(f, s, -1);
+  }
+
+  static RD.Area AreaOf(ISCDReportClientDocument rcd, string sectionName) {
+    foreach (RD.Area area in rcd.ReportDefinition.Areas)
+      foreach (RD.Section s in area.Sections) if (s.Name == sectionName) return area;
+    throw new Exception("Area not found for " + sectionName);
+  }
+
+  // The section of the given area that is not 'exceptName' (the newly added one)
+  static RD.Section OtherSection(ISCDReportClientDocument rcd, RD.Area area, string exceptName) {
+    foreach (RD.Area a in rcd.ReportDefinition.Areas) {
+      if (a.Name != area.Name) continue;
+      foreach (RD.Section s in a.Sections) if (s.Name != exceptName) return s;
+    }
+    throw new Exception("Second section not found in area " + area.Name);
+  }
+
+  static void SetSuppressFormula(ReportSectionController secCtl, RD.Section s, string formula) {
+    var fmt = (RD.SectionFormat)s.Format.Clone(true);
+    var cf = new RD.ConditionFormula();
+    cf.Text = formula;
+    fmt.ConditionFormulas[RD.CrSectionAreaFormatConditionFormulaTypeEnum.crSectionAreaConditionFormulaTypeEnableSuppress] = cf;
+    secCtl.SetProperty(s, CrReportSectionPropertyEnum.crReportSectionPropertyFormat, fmt);
   }
 
   static void NoBorder(RD.ISCRReportObject o) {
@@ -246,20 +327,18 @@ class Gen {
     b.LeftLineStyle = none; b.RightLineStyle = none; b.TopLineStyle = none; b.BottomLineStyle = none;
   }
 
-  static void ApplyFont(CrystalDecisions.ReportAppServer.ReportDefModel.FontColor fc, bool bold, uint color) {
-    fc.Font.Name = "Arial";
-    fc.Font.Size = 9;
+  static void ApplyFont(RD.FontColor fc, bool bold, uint color, int size, string face) {
+    fc.Font.Name = face;
+    fc.Font.Size = size;
     fc.Font.Bold = bold;
     fc.Color = color;
   }
 
-  static void FieldFont(RD.FieldObject o, bool bold, uint color) { ApplyFont(o.FontColor, bold, color); }
-
-  static void TextFont(RD.TextObject t, bool bold, uint color) {
+  static void TextFont(RD.TextObject t, bool bold, uint color, int size, string face) {
     foreach (RD.Paragraph p in t.Paragraphs)
       foreach (object e in p.ParagraphElements) {
         var te = e as RD.ParagraphTextElement;
-        if (te != null) ApplyFont(te.FontColor, bold, color);
+        if (te != null) ApplyFont(te.FontColor, bold, color, size, face);
       }
   }
 }

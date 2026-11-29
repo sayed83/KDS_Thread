@@ -29,23 +29,83 @@
         private void InitializeComponent()
         {
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(frmDynamicReportGen));
+            this.pnlHeader = new System.Windows.Forms.Panel();
+            this.lblSubtitle = new System.Windows.Forms.Label();
+            this.lblTitle = new System.Windows.Forms.Label();
+            this.pnlCard = new System.Windows.Forms.Panel();
+            this.lblSeparator = new System.Windows.Forms.Label();
             this.lblReport = new System.Windows.Forms.Label();
             this.cmbReportList = new System.Windows.Forms.ComboBox();
             this.pnlHost = new System.Windows.Forms.Panel();
             this.pnlParams = new System.Windows.Forms.TableLayoutPanel();
             this.btnPreview = new System.Windows.Forms.Button();
             this.btnRefresh = new System.Windows.Forms.Button();
+            this.pnlHeader.SuspendLayout();
+            this.pnlCard.SuspendLayout();
             this.pnlHost.SuspendLayout();
             this.SuspendLayout();
+            //
+            // pnlHeader
+            //
+            this.pnlHeader.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(41)))), ((int)(((byte)(98)))), ((int)(((byte)(155)))));
+            this.pnlHeader.Controls.Add(this.lblSubtitle);
+            this.pnlHeader.Controls.Add(this.lblTitle);
+            this.pnlHeader.Dock = System.Windows.Forms.DockStyle.Top;
+            this.pnlHeader.Location = new System.Drawing.Point(0, 0);
+            this.pnlHeader.Name = "pnlHeader";
+            this.pnlHeader.Size = new System.Drawing.Size(760, 72);
+            this.pnlHeader.TabIndex = 0;
+            //
+            // lblSubtitle
+            //
+            this.lblSubtitle.AutoSize = true;
+            this.lblSubtitle.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblSubtitle.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(215)))), ((int)(((byte)(228)))), ((int)(((byte)(243)))));
+            this.lblSubtitle.Location = new System.Drawing.Point(26, 43);
+            this.lblSubtitle.Name = "lblSubtitle";
+            this.lblSubtitle.Size = new System.Drawing.Size(330, 20);
+            this.lblSubtitle.TabIndex = 1;
+            this.lblSubtitle.Text = "Choose a report and its filters, then click Preview.";
+            //
+            // lblTitle
+            //
+            this.lblTitle.AutoSize = true;
+            this.lblTitle.Font = new System.Drawing.Font("Segoe UI", 14F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblTitle.ForeColor = System.Drawing.Color.White;
+            this.lblTitle.Location = new System.Drawing.Point(22, 9);
+            this.lblTitle.Name = "lblTitle";
+            this.lblTitle.Size = new System.Drawing.Size(196, 32);
+            this.lblTitle.TabIndex = 0;
+            this.lblTitle.Text = "Summary Report";
+            //
+            // pnlCard
+            //
+            this.pnlCard.BackColor = System.Drawing.Color.White;
+            this.pnlCard.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.pnlCard.Controls.Add(this.lblSeparator);
+            this.pnlCard.Controls.Add(this.lblReport);
+            this.pnlCard.Controls.Add(this.cmbReportList);
+            this.pnlCard.Controls.Add(this.pnlHost);
+            this.pnlCard.Location = new System.Drawing.Point(20, 90);
+            this.pnlCard.Name = "pnlCard";
+            this.pnlCard.Size = new System.Drawing.Size(720, 200);
+            this.pnlCard.TabIndex = 1;
+            //
+            // lblSeparator
+            //
+            this.lblSeparator.BorderStyle = System.Windows.Forms.BorderStyle.Fixed3D;
+            this.lblSeparator.Location = new System.Drawing.Point(16, 62);
+            this.lblSeparator.Name = "lblSeparator";
+            this.lblSeparator.Size = new System.Drawing.Size(686, 2);
+            this.lblSeparator.TabIndex = 2;
             //
             // lblReport
             //
             this.lblReport.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.lblReport.ForeColor = System.Drawing.SystemColors.ControlText;
-            this.lblReport.Location = new System.Drawing.Point(40, 34);
-            this.lblReport.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
+            this.lblReport.Location = new System.Drawing.Point(16, 18);
             this.lblReport.Name = "lblReport";
-            this.lblReport.Size = new System.Drawing.Size(130, 23);
+            this.lblReport.Size = new System.Drawing.Size(110, 28);
             this.lblReport.TabIndex = 0;
             this.lblReport.Text = "Report :";
             this.lblReport.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
@@ -58,37 +118,36 @@
             this.cmbReportList.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.cmbReportList.ForeColor = System.Drawing.SystemColors.ControlText;
             this.cmbReportList.FormattingEnabled = true;
-            this.cmbReportList.Location = new System.Drawing.Point(175, 34);
-            this.cmbReportList.Margin = new System.Windows.Forms.Padding(2);
+            this.cmbReportList.Location = new System.Drawing.Point(132, 18);
+            this.cmbReportList.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
             this.cmbReportList.Name = "cmbReportList";
-            this.cmbReportList.Size = new System.Drawing.Size(555, 23);
+            this.cmbReportList.Size = new System.Drawing.Size(570, 28);
             this.cmbReportList.TabIndex = 1;
             this.cmbReportList.SelectedIndexChanged += new System.EventHandler(this.cmbReportList_SelectedIndexChanged);
             //
             // pnlHost
             //
-            this.pnlHost.AutoScroll = true;
             this.pnlHost.Controls.Add(this.pnlParams);
-            this.pnlHost.Location = new System.Drawing.Point(40, 72);
+            this.pnlHost.Location = new System.Drawing.Point(16, 74);
             this.pnlHost.Name = "pnlHost";
-            this.pnlHost.Size = new System.Drawing.Size(730, 140);
-            this.pnlHost.TabIndex = 2;
+            this.pnlHost.Size = new System.Drawing.Size(686, 110);
+            this.pnlHost.TabIndex = 3;
             //
             // pnlParams
             //
             this.pnlParams.AutoSize = true;
             this.pnlParams.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             this.pnlParams.ColumnCount = 4;
-            this.pnlParams.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 130F));
-            this.pnlParams.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 220F));
-            this.pnlParams.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 130F));
-            this.pnlParams.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 220F));
+            this.pnlParams.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
+            this.pnlParams.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 233F));
+            this.pnlParams.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 110F));
+            this.pnlParams.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 233F));
             this.pnlParams.Location = new System.Drawing.Point(0, 0);
             this.pnlParams.Margin = new System.Windows.Forms.Padding(0);
             this.pnlParams.Name = "pnlParams";
             this.pnlParams.RowCount = 1;
-            this.pnlParams.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
-            this.pnlParams.Size = new System.Drawing.Size(700, 0);
+            this.pnlParams.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            this.pnlParams.Size = new System.Drawing.Size(686, 0);
             this.pnlParams.TabIndex = 0;
             //
             // btnPreview
@@ -98,11 +157,11 @@
             this.btnPreview.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnPreview.Image = global::KDS_Thread.Properties.Resources.print;
             this.btnPreview.ImageAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnPreview.Location = new System.Drawing.Point(340, 231);
-            this.btnPreview.Margin = new System.Windows.Forms.Padding(2);
+            this.btnPreview.Location = new System.Drawing.Point(233, 308);
+            this.btnPreview.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
             this.btnPreview.Name = "btnPreview";
-            this.btnPreview.Size = new System.Drawing.Size(107, 36);
-            this.btnPreview.TabIndex = 3;
+            this.btnPreview.Size = new System.Drawing.Size(143, 44);
+            this.btnPreview.TabIndex = 2;
             this.btnPreview.Text = "   Preview";
             this.btnPreview.TextImageRelation = System.Windows.Forms.TextImageRelation.ImageBeforeText;
             this.btnPreview.UseVisualStyleBackColor = false;
@@ -115,33 +174,37 @@
             this.btnRefresh.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnRefresh.Image = global::KDS_Thread.Properties.Resources.refresh_icon;
             this.btnRefresh.ImageAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnRefresh.Location = new System.Drawing.Point(462, 230);
-            this.btnRefresh.Margin = new System.Windows.Forms.Padding(2);
+            this.btnRefresh.Location = new System.Drawing.Point(384, 308);
+            this.btnRefresh.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
             this.btnRefresh.Name = "btnRefresh";
-            this.btnRefresh.Size = new System.Drawing.Size(107, 37);
-            this.btnRefresh.TabIndex = 4;
+            this.btnRefresh.Size = new System.Drawing.Size(143, 44);
+            this.btnRefresh.TabIndex = 3;
             this.btnRefresh.Text = " Refresh";
             this.btnRefresh.UseVisualStyleBackColor = false;
             this.btnRefresh.Click += new System.EventHandler(this.btnRefresh_Click);
             //
             // frmDynamicReportGen
             //
-            this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
+            this.AcceptButton = this.btnPreview;
+            this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.SystemColors.GradientInactiveCaption;
-            this.ClientSize = new System.Drawing.Size(808, 326);
+            this.ClientSize = new System.Drawing.Size(760, 372);
             this.Controls.Add(this.btnRefresh);
             this.Controls.Add(this.btnPreview);
-            this.Controls.Add(this.pnlHost);
-            this.Controls.Add(this.cmbReportList);
-            this.Controls.Add(this.lblReport);
+            this.Controls.Add(this.pnlCard);
+            this.Controls.Add(this.pnlHeader);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedSingle;
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
+            this.Margin = new System.Windows.Forms.Padding(4);
             this.MaximizeBox = false;
             this.Name = "frmDynamicReportGen";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
-            this.Text = "Custom Reports";
+            this.Text = "Summary Report";
             this.Load += new System.EventHandler(this.frmDynamicReportGen_Load);
+            this.pnlHeader.ResumeLayout(false);
+            this.pnlHeader.PerformLayout();
+            this.pnlCard.ResumeLayout(false);
             this.pnlHost.ResumeLayout(false);
             this.pnlHost.PerformLayout();
             this.ResumeLayout(false);
@@ -150,6 +213,11 @@
 
         #endregion
 
+        private System.Windows.Forms.Panel pnlHeader;
+        private System.Windows.Forms.Label lblTitle;
+        private System.Windows.Forms.Label lblSubtitle;
+        private System.Windows.Forms.Panel pnlCard;
+        private System.Windows.Forms.Label lblSeparator;
         private System.Windows.Forms.Label lblReport;
         private System.Windows.Forms.ComboBox cmbReportList;
         private System.Windows.Forms.Panel pnlHost;
