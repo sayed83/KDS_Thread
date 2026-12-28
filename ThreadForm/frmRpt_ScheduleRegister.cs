@@ -23,27 +23,74 @@ namespace KDS_Thread.ThreadForm
         private int RepId_glb = 0;
         private int ProductId_glb = 0;
         private int RetailerId_glb = 0;
-        private void frmRpt_ScheduleRegister_Load(object sender, EventArgs e)
+        // True while code (not the user) is setting the dates/combos, so that their
+        // change events do not each reload the lists.
+        private bool isLoading = false;
+        private bool isListErrorShown = false;
+        // Latest request number per grid; a slower, older result is ignored.
+        private readonly Dictionary<DataGridView, int> listVersion = new Dictionary<DataGridView, int>();
+        // Textboxes the user typed in before their list had arrived.
+        private readonly HashSet<TextBox> pendingFilter = new HashSet<TextBox>();
+
+        private async void frmRpt_ScheduleRegister_Load(object sender, EventArgs e)
         {
             dtGvCustomer.Visible = false;
             dtGvRepresentative.Visible = false;
             dtgridJob.Visible = false;
             gridShade.Visible = false;
             dtgvCount.Visible = false;
+            dtgridRetailer.Visible = false;
             txtCount.Enabled = false;
             txtShade.Enabled = false;
-            //txtJob.Enabled = false;
-            int Unit = Convert.ToInt32(frmLogin.UserLocation.ToString());
-            dbConCrUser.FillComboBox(cmbZone, @"SELECT 0 as Id,'All' as Loc_Name
+
+            isLoading = true;
+            // Until Unit/Zone are loaded a preview would silently run for "All".
+            SetFilterControlsEnabled(false);
+            try
+            {
+                int Unit = Convert.ToInt32(frmLogin.UserLocation.ToString());
+                cmbSortBy.SelectedItem = "Job";
+                ResetDates();
+
+                LoadDateLists(Unit);
+                LoadCustomerAndRepLists();
+
+                DataTable locations = await QueryAsync(@"SELECT 0 as Id,'All' as Loc_Name
                                           UNION ALL
                                           SELECT Id,Loc_Name FROM dbo.location_info");
-            //cmbZone.SelectedItem = "All";
-            cmbSortBy.SelectedItem = "Job";
+                if (IsDisposed) return;
 
-            dbConCrUser.FillComboBox(cmbUnit, @"SELECT 0 as Id,'All' as Loc_Name
-                                          UNION ALL
-                                          SELECT Id,Loc_Name FROM dbo.location_info");
+                BindLocationCombo(cmbZone, locations.Copy());
+                BindLocationCombo(cmbUnit, locations);
+                cmbZone.SelectedValue = 0;
+                cmbUnit.SelectedValue = Unit;
 
+                SetFilterControlsEnabled(true);
+            }
+            catch (Exception ex)
+            {
+                if (!IsDisposed)
+                    MessageBox.Show(ex.Message + Environment.NewLine + "Please close this form and open it again.",
+                        "Data Load Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                isLoading = false;
+            }
+        }
+
+        private void SetFilterControlsEnabled(bool enabled)
+        {
+            dtFromDate.Enabled = enabled;
+            dtToDate.Enabled = enabled;
+            cmbUnit.Enabled = enabled;
+            cmbZone.Enabled = enabled;
+            btnPreview.Enabled = enabled;
+            btnRefresh.Enabled = enabled;
+        }
+
+        private void ResetDates()
+        {
             dtFromDate.Format = DateTimePickerFormat.Custom;
             dtFromDate.CustomFormat = "dd-MMM-yyyy";
             dtFromDate.Value = DateTime.Now;
@@ -51,20 +98,87 @@ namespace KDS_Thread.ThreadForm
             dtToDate.Format = DateTimePickerFormat.Custom;
             dtToDate.CustomFormat = "dd-MMM-yyyy";
             dtToDate.Value = DateTime.Now;
+        }
 
+        private static void BindLocationCombo(ComboBox cmb, DataTable locations)
+        {
+            cmb.DisplayMember = "Loc_Name";
+            cmb.ValueMember = "Id";
+            cmb.DataSource = locations;
+        }
 
-            //cmbUnit.SelectedIndex = 0;
-            //int Unit = Convert.ToInt32(cmbUnit.SelectedValue);
-            cmbUnit.SelectedValue = Unit;
-            //cmbZone.SelectedValue = Unit;
-            cmbZone.SelectedItem = "All";
-            dbConCrUser.FillDataGridView(gridShade, @"EXEC T_Get_Shade_Job_ByScheduleDate_Proc '" + dtFromDate.Text + "','" + dtToDate.Text + "', 1");
-            dbConCrUser.FillDataGridView(dtGvCustomer, @"EXEC T_Get_Customer_SalesRep_Proc 0, 1");
-            dbConCrUser.FillDataGridView(dtGvRepresentative, @"EXEC T_Get_Customer_SalesRep_Proc 0, 2");
-            dbConCrUser.FillDataGridView(dtgvCount, @"EXEC T_Get_ProductBySchedule_Proc '" + dtFromDate.Text + "','" + dtToDate.Text + "','" + Unit + "'");
-            dbConCrUser.FillDataGridView(dtgridJob, @"SELECT DISTINCT OrderId FROM dbo.thread_schedule WHERE Unit='" + Unit + "' AND schedule_date BETWEEN '" + dtFromDate.Text + "' AND '" + dtToDate.Text + "'");
-            dbConCrUser.FillDataGridView(dtgridRetailer, @"EXEC T_Get_RetailerListBySchedule_Proc '" + dtFromDate.Text + "','" + dtToDate.Text + "','" + Unit + "'");
+        // Runs the query on a background thread with its own connection (the shared
+        // DBCon cannot serve parallel queries). Retries when chosen as deadlock victim.
+        private Task<DataTable> QueryAsync(string sql)
+        {
+            return Task.Run(() =>
+            {
+                for (int attempt = 1; ; attempt++)
+                {
+                    try
+                    {
+                        return dbConCrUser.ExecuteDataTable(sql, CommandType.Text);
+                    }
+                    catch (SqlException ex) when (ex.Number == 1205 && attempt < 3)
+                    {
+                        System.Threading.Thread.Sleep(500);
+                    }
+                }
+            });
+        }
 
+        private async void LoadList(DataGridView grid, TextBox filterBox, EventHandler applyFilter, string sql)
+        {
+            int version;
+            listVersion.TryGetValue(grid, out version);
+            listVersion[grid] = ++version;
+
+            // Drop the old rows so nothing outdated can be picked while loading.
+            grid.Visible = false;
+            grid.DataSource = null;
+
+            try
+            {
+                DataTable table = await QueryAsync(sql);
+                if (IsDisposed || listVersion[grid] != version) return;
+
+                grid.DataSource = table;
+                if (pendingFilter.Remove(filterBox) && filterBox.Focused)
+                    applyFilter(filterBox, EventArgs.Empty);
+            }
+            catch (Exception ex)
+            {
+                // The lists load in parallel; show one message, not one per list.
+                if (IsDisposed || listVersion[grid] != version || isListErrorShown) return;
+                isListErrorShown = true;
+                MessageBox.Show(ex.Message, "Data Load Error");
+                isListErrorShown = false;
+            }
+        }
+
+        private void LoadCustomerAndRepLists()
+        {
+            LoadList(dtGvCustomer, txtCustomer, txtCustomer_TextChanged, @"EXEC T_Get_Customer_SalesRep_Proc 0, 1");
+            LoadList(dtGvRepresentative, txtRep, txtRep_TextChanged, @"EXEC T_Get_Customer_SalesRep_Proc 0, 2");
+        }
+
+        private void LoadProductList(int Unit)
+        {
+            LoadList(dtgvCount, txtCount, txtCount_TextChanged, @"EXEC T_Get_ProductBySchedule_Proc '" + dtFromDate.Text + "','" + dtToDate.Text + "','" + Unit + "'");
+        }
+
+        private void LoadJobList(int Unit)
+        {
+            LoadList(dtgridJob, txtJob, txtJob_TextChanged, @"SELECT DISTINCT OrderId FROM dbo.thread_schedule WHERE Unit='" + Unit + "' AND schedule_date BETWEEN '" + dtFromDate.Text + "' AND '" + dtToDate.Text + "'");
+        }
+
+        // Every list that depends on the selected dates.
+        private void LoadDateLists(int Unit)
+        {
+            LoadList(gridShade, txtShade, txtShade_TextChanged, @"EXEC T_Get_Shade_Job_ByScheduleDate_Proc '" + dtFromDate.Text + "','" + dtToDate.Text + "', 1");
+            LoadProductList(Unit);
+            LoadJobList(Unit);
+            LoadList(dtgridRetailer, txtRetailer, txtRetailer_TextChanged, @"EXEC T_Get_RetailerListBySchedule_Proc '" + dtFromDate.Text + "','" + dtToDate.Text + "','" + Unit + "'");
         }
 
         private void cmbSortBy_SelectedIndexChanged(object sender, EventArgs e)
@@ -84,7 +198,7 @@ namespace KDS_Thread.ThreadForm
                 txtShade.Enabled = false;
                 txtJob.Enabled = false;
                 //gridShade.Visible = false;
-                dbConCrUser.FillDataGridView(dtgvCount, @"EXEC T_Get_ProductBySchedule_Proc '" + dtFromDate.Text + "','" + dtToDate.Text + "','" + Unit + "'");
+                LoadProductList(Unit);
 
             }
             else if (SortBy == "Shade")
@@ -118,22 +232,14 @@ namespace KDS_Thread.ThreadForm
 
         private void dtFromDate_ValueChanged(object sender, EventArgs e)
         {
-            int Unit = Convert.ToInt32(cmbUnit.SelectedValue);
-            dbConCrUser.FillDataGridView(gridShade, @"EXEC T_Get_Shade_Job_ByScheduleDate_Proc '" + dtFromDate.Text + "','" + dtToDate.Text + "', 1");
-            dbConCrUser.FillDataGridView(dtgvCount, @"EXEC T_Get_ProductBySchedule_Proc '" + dtFromDate.Text + "','" + dtToDate.Text + "','" + Unit + "'");
-            dbConCrUser.FillDataGridView(dtgridJob, @"SELECT DISTINCT OrderId FROM dbo.thread_schedule WHERE Unit='" + Unit + "' AND schedule_date BETWEEN '" + dtFromDate.Text + "' AND '" + dtToDate.Text + "'");
-            dbConCrUser.FillDataGridView(dtgridRetailer, @"EXEC T_Get_RetailerListBySchedule_Proc '" + dtFromDate.Text + "','" + dtToDate.Text + "','" + Unit + "'");
-
+            if (isLoading) return;
+            LoadDateLists(Convert.ToInt32(cmbUnit.SelectedValue));
         }
 
         private void dtToDate_ValueChanged(object sender, EventArgs e)
         {
-            int Unit = Convert.ToInt32(cmbUnit.SelectedValue);
-            dbConCrUser.FillDataGridView(gridShade, @"EXEC T_Get_Shade_Job_ByScheduleDate_Proc '" + dtFromDate.Text + "','" + dtToDate.Text + "', 1");
-            dbConCrUser.FillDataGridView(dtgvCount, @"EXEC T_Get_ProductBySchedule_Proc '" + dtFromDate.Text + "','" + dtToDate.Text + "','" + Unit + "'");
-            dbConCrUser.FillDataGridView(dtgridJob, @"SELECT DISTINCT OrderId FROM dbo.thread_schedule WHERE Unit='" + Unit + "' AND schedule_date BETWEEN '" + dtFromDate.Text + "' AND '" + dtToDate.Text + "'");
-            dbConCrUser.FillDataGridView(dtgridRetailer, @"EXEC T_Get_RetailerListBySchedule_Proc '" + dtFromDate.Text + "','" + dtToDate.Text + "','" + Unit + "'");
-
+            if (isLoading) return;
+            LoadDateLists(Convert.ToInt32(cmbUnit.SelectedValue));
         }
 
         private void txtCount_KeyDown(object sender, KeyEventArgs e)
@@ -163,6 +269,12 @@ namespace KDS_Thread.ThreadForm
                 if (txtCount.Text.Trim() != "")
                 {
                     var dataTable = (DataTable)dtgvCount.DataSource;
+                    if (dataTable == null)
+                    {
+                        // Still loading; LoadList applies the filter when it arrives.
+                        pendingFilter.Add(txtCount);
+                        return;
+                    }
                     if (dataTable != null && dataTable.Rows.Count > 0)
                     {
                         var dataView = dataTable.DefaultView;
@@ -260,6 +372,12 @@ namespace KDS_Thread.ThreadForm
                 if (txtShade.Text.Trim() != "")
                 {
                     var dataTable = (DataTable)gridShade.DataSource;
+                    if (dataTable == null)
+                    {
+                        // Still loading; LoadList applies the filter when it arrives.
+                        pendingFilter.Add(txtShade);
+                        return;
+                    }
                     if (dataTable != null && dataTable.Rows.Count > 0)
                     {
                         var dataView = dataTable.DefaultView;
@@ -358,6 +476,12 @@ namespace KDS_Thread.ThreadForm
                 if (txtCustomer.Text.Trim() != "")
                 {
                     var dataTable = (DataTable)dtGvCustomer.DataSource;
+                    if (dataTable == null)
+                    {
+                        // Still loading; LoadList applies the filter when it arrives.
+                        pendingFilter.Add(txtCustomer);
+                        return;
+                    }
                     //dataTable.Columns[1].ColumnMapping = MappingType.Hidden;
                     if (dataTable != null && dataTable.Rows.Count > 0)
                     {
@@ -457,6 +581,12 @@ namespace KDS_Thread.ThreadForm
                 if (txtRep.Text.Trim() != "")
                 {
                     var dataTable = (DataTable)dtGvRepresentative.DataSource;
+                    if (dataTable == null)
+                    {
+                        // Still loading; LoadList applies the filter when it arrives.
+                        pendingFilter.Add(txtRep);
+                        return;
+                    }
                     //dataTable.Columns[1].ColumnMapping = MappingType.Hidden;
                     if (dataTable != null && dataTable.Rows.Count > 0)
                     {
@@ -554,6 +684,12 @@ namespace KDS_Thread.ThreadForm
                 if (txtJob.Text.Trim() != "")
                 {
                     var dataTable = (DataTable)dtgridJob.DataSource;
+                    if (dataTable == null)
+                    {
+                        // Still loading; LoadList applies the filter when it arrives.
+                        pendingFilter.Add(txtJob);
+                        return;
+                    }
                     //dataTable.Columns[1].ColumnMapping = MappingType.Hidden;
                     if (dataTable != null && dataTable.Rows.Count > 0)
                     {
@@ -660,6 +796,12 @@ namespace KDS_Thread.ThreadForm
                 if (txtRetailer.Text.Trim() != "")
                 {
                     var dataTable = (DataTable)dtgridRetailer.DataSource;
+                    if (dataTable == null)
+                    {
+                        // Still loading; LoadList applies the filter when it arrives.
+                        pendingFilter.Add(txtRetailer);
+                        return;
+                    }
                     //dataTable.Columns[1].ColumnMapping = MappingType.Hidden;
                     if (dataTable != null && dataTable.Rows.Count > 0)
                     {
@@ -745,13 +887,16 @@ namespace KDS_Thread.ThreadForm
             cmbZone.SelectedItem = "All";
             cmbSortBy.SelectedItem = "Job";
 
-            dtFromDate.Format = DateTimePickerFormat.Custom;
-            dtFromDate.CustomFormat = "dd-MMM-yyyy";
-            dtFromDate.Value = DateTime.Now;
-
-            dtToDate.Format = DateTimePickerFormat.Custom;
-            dtToDate.CustomFormat = "dd-MMM-yyyy";
-            dtToDate.Value = DateTime.Now;
+            // Setting both dates fires two change events; reload the lists only once.
+            isLoading = true;
+            try
+            {
+                ResetDates();
+            }
+            finally
+            {
+                isLoading = false;
+            }
 
             txtCustomer.Text = "";
             txtRep.Text = "";
@@ -763,6 +908,8 @@ namespace KDS_Thread.ThreadForm
             RepId_glb = 0;
             ProductId_glb = 0;
             RetailerId_glb = 0;
+
+            LoadDateLists(Convert.ToInt32(cmbUnit.SelectedValue));
         }//
         private void btnRefresh_Click(object sender, EventArgs e)
         {
@@ -770,6 +917,7 @@ namespace KDS_Thread.ThreadForm
         }
         private void cmbUnit_SelectedIndexChanged(object sender, EventArgs e)
         {
+            if (isLoading) return;
             try
             {
                 txtCount.Text = "";
@@ -777,8 +925,8 @@ namespace KDS_Thread.ThreadForm
                 if (UnitText != "0" && UnitText.Length < 12)
                 {
                     int Unit = Convert.ToInt32(cmbUnit.SelectedValue);
-                    dbConCrUser.FillDataGridView(dtgvCount, @"EXEC T_Get_ProductBySchedule_Proc '" + dtFromDate.Text + "','" + dtToDate.Text + "','" + Unit + "'");
-                    dbConCrUser.FillDataGridView(dtgridJob, @"SELECT DISTINCT OrderId FROM dbo.thread_schedule WHERE Unit='" + Unit + "' AND schedule_date BETWEEN '" + dtFromDate.Text + "' AND '" + dtToDate.Text + "'");
+                    LoadProductList(Unit);
+                    LoadJobList(Unit);
                 }
 
             }

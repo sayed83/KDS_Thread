@@ -17,8 +17,8 @@ GO
 /* 2. UIType reference
      Date | Combo | Unit | Rep | Text | Number | Decimal | Check | Hidden
      Hidden = not shown on screen; always passes DefaultValue ('0' -> 0, '' -> '').
-     Rep = Representative dropdown (T_Get_RepresentativeDropdown, 'All' = 0),
-           reloads automatically when the Unit dropdown changes.
+     Rep = Representative dropdown (reps with SalesCube category-3 bookings since 2024-12-01,
+           the same source the schedule-balance procedures use; 'All' = 0).
    ParameterName must match the stored-procedure parameter (e.g. @FromDate).
    The same value is also passed to the Crystal parameter of the same name
    (with or without '@') if it exists in the .rpt.                         */

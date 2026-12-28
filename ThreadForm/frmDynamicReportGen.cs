@@ -20,7 +20,7 @@ namespace KDS_Thread.ThreadForm
     ///   Date      -> DateTimePicker   (DefaultValue: day offset from server date, e.g. "0", "-7", or "MonthStart")
     ///   Combo     -> ComboBox         (LookupQuery: SELECT Id, Name ...  first column = value, second = text)
     ///   Unit      -> ComboBox         (built-in lookup on location_info with 'All' = 0)
-    ///   Rep       -> ComboBox         (built-in: T_Get_RepresentativeDropdown, 'All' = 0, reloads when Unit changes)
+    ///   Rep       -> ComboBox         (built-in: reps with SalesCube category-3 bookings, 'All' = 0)
     ///   Text      -> TextBox
     ///   Number    -> NumericUpDown
     ///   Check     -> CheckBox         (passes 1 / 0)
@@ -36,6 +36,7 @@ namespace KDS_Thread.ThreadForm
         private DateTime serverDate = DateTime.Today;
         private bool loadingReports;
         private int paramRowCount;
+        private bool syncingCountWise;
 
         // Designer layout, captured on Load, so the form can grow for many parameters and shrink back
         private int baseHostHeight, baseCardHeight, basePreviewTop, baseRefreshTop, baseFormHeight;
@@ -88,6 +89,13 @@ namespace KDS_Thread.ThreadForm
                 cmbReportList.ValueMember = "ReportId";
                 cmbReportList.DisplayMember = "ReportName";
                 cmbReportList.SelectedIndex = 0;
+
+                loadingReports = false;
+                chkCountWise.Visible = FindReportIndex(RepSummaryKey) >= 0 && FindReportIndex(CountSummaryKey) >= 0;
+
+                // Representative Summary is the default report
+                int defaultIndex = FindReportIndex(RepSummaryKey);
+                if (defaultIndex >= 0) cmbReportList.SelectedIndex = defaultIndex;
             }
             catch (Exception ex)
             {
@@ -112,7 +120,59 @@ namespace KDS_Thread.ThreadForm
         private void cmbReportList_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (loadingReports) return;
+
+            // keep the checkbox in step with a report picked from the list
+            syncingCountWise = true;
+            int countIndex = FindReportIndex(CountSummaryKey);
+            chkCountWise.Checked = countIndex >= 0 && cmbReportList.SelectedIndex == countIndex;
+            syncingCountWise = false;
+
             BuildParameterControls(SelectedReportId);
+        }
+
+        // Matched against ReportMaster.ReportName
+        private const string RepSummaryKey = "Representative Summary";
+        private const string CountSummaryKey = "Count Summary";
+
+        private int FindReportIndex(string nameKey)
+        {
+            var dt = cmbReportList.DataSource as DataTable;
+            if (dt == null) return -1;
+            for (int i = 0; i < dt.Rows.Count; i++)
+            {
+                if (Convert.ToString(dt.Rows[i]["ReportName"]).IndexOf(nameKey, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return i;
+            }
+            return -1;
+        }
+
+        // Checked -> Count Summary, unchecked -> Representative Summary. Unit / Sales Rep. choices are kept.
+        private void chkCountWise_CheckedChanged(object sender, EventArgs e)
+        {
+            if (syncingCountWise) return;
+            int index = FindReportIndex(chkCountWise.Checked ? CountSummaryKey : RepSummaryKey);
+            if (index < 0 || index == cmbReportList.SelectedIndex) return;
+
+            var chosen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (ReportParamDef def in currentParams)
+            {
+                var cmb = def.InputControl as SearchableComboBox;
+                if (cmb != null) chosen[def.ParameterName] = Convert.ToString(cmb.Value);
+            }
+
+            cmbReportList.SelectedIndex = index;
+
+            // Unit before Sales Rep.: changing the unit reloads the representative list
+            foreach (bool reps in new[] { false, true })
+            {
+                foreach (ReportParamDef def in currentParams)
+                {
+                    var cmb = def.InputControl as SearchableComboBox;
+                    string value;
+                    if (cmb != null && IsRepType(def) == reps && chosen.TryGetValue(def.ParameterName, out value))
+                        cmb.TrySelect(value);
+                }
+            }
         }
 
         // ------------------------------------------------------------------
@@ -310,40 +370,23 @@ namespace KDS_Thread.ThreadForm
                 case "combo":
                 case "dropdown":
                     {
-                        var cmb = new ComboBox
-                        {
-                            DropDownStyle = ComboBoxStyle.DropDownList,
-                            Width = 320
-                        };
+                        var cmb = new SearchableComboBox { Width = 320 };
                         string sql = def.UIType.Equals("unit", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(def.LookupQuery)
                             ? UnitLookupSql
                             : def.LookupQuery;
 
                         if (!string.IsNullOrWhiteSpace(sql))
                         {
-                            DataTable dt = dbConCrUser.ExecuteDataTable(sql, CommandType.Text);
-                            if (dt.Columns.Count > 0)
-                            {
-                                cmb.DataSource = dt;
-                                cmb.ValueMember = dt.Columns[0].ColumnName;
-                                cmb.DisplayMember = dt.Columns[dt.Columns.Count > 1 ? 1 : 0].ColumnName;
-                                // Must be shown in the form before SelectedValue sticks
-                                cmb.HandleCreated += delegate { ApplyComboDefault(cmb, def.DefaultValue); };
-                            }
+                            cmb.Bind(dbConCrUser.ExecuteDataTable(sql, CommandType.Text));
+                            cmb.TrySelect(def.DefaultValue);
                         }
                         return cmb;
                     }
 
                 case "rep":
                 case "representative":
-                    {
-                        // Filled (and re-filled on Unit change) by WireRepresentativeDropdowns
-                        return new ComboBox
-                        {
-                            DropDownStyle = ComboBoxStyle.DropDownList,
-                            Width = 320
-                        };
-                    }
+                    // Filled (and re-filled on Unit change) by WireRepresentativeDropdowns
+                    return new SearchableComboBox { Width = 320 };
 
                 case "number":
                 case "int":
@@ -396,44 +439,28 @@ namespace KDS_Thread.ThreadForm
                 || d.UIType.Equals("representative", StringComparison.OrdinalIgnoreCase);
         }
 
-        // Representative list depends on Unit: load it now and reload whenever the Unit dropdown changes.
+        // Representatives come from the same source the schedule-balance procedures report on
+        // (SalesCube bookings, CategoryId = 3), so every rep in the report is selectable and the ids match.
+        // A booking's unit is only known from its schedule, so the list is not filtered by Unit.
+        private const string RepLookupSql = @"
+            SELECT DISTINCT r.RepresentativeId AS id, r.RepresentativeName AS name_value
+            FROM SalesCube.dbo.BookingMain AS bm WITH (NOLOCK)
+            INNER JOIN SalesCube.dbo.Representative AS r ON bm.RepresentativeId = r.RepresentativeId
+            WHERE bm.CategoryId = 3
+              AND bm.BookingDate > '2024-12-01'
+            ORDER BY r.RepresentativeName";
+
         private void WireRepresentativeDropdowns()
         {
-            List<ReportParamDef> repDefs = currentParams.FindAll(IsRepType);
-            if (repDefs.Count == 0) return;
-
-            ReportParamDef unitDef = currentParams.Find(d =>
-                d.InputControl is ComboBox &&
-                (d.UIType.Equals("unit", StringComparison.OrdinalIgnoreCase) ||
-                 d.ParameterName.Equals("@Unit", StringComparison.OrdinalIgnoreCase)));
-            ComboBox unitCombo = unitDef == null ? null : (ComboBox)unitDef.InputControl;
-
-            Action reload = delegate
-            {
-                int unit = 0;
-                if (unitCombo != null && unitCombo.SelectedValue != null)
-                    int.TryParse(unitCombo.SelectedValue.ToString(), out unit);
-                foreach (ReportParamDef rd in repDefs)
-                    LoadRepresentativeCombo((ComboBox)rd.InputControl, unit, rd.DefaultValue);
-            };
-
-            reload();
-            if (unitCombo != null)
-                unitCombo.SelectedIndexChanged += delegate { reload(); };
+            foreach (ReportParamDef rd in currentParams.FindAll(IsRepType))
+                LoadRepresentativeCombo((SearchableComboBox)rd.InputControl, rd.DefaultValue);
         }
 
-        private void LoadRepresentativeCombo(ComboBox cmb, int unit, string defaultValue)
+        private void LoadRepresentativeCombo(SearchableComboBox cmb, string defaultValue)
         {
-            // Same source as frmRpt_RepScheduleBalance; "All" unit falls back to the user's own location
-            int repUnit = unit;
-            if (repUnit <= 0) int.TryParse(frmLogin.UserLocation, out repUnit);
+            object previous = cmb.Value;
 
-            object previous = cmb.SelectedValue;
-
-            DataTable dt = dbConCrUser.ExecuteDataTable(
-                "EXEC dbo.T_Get_RepresentativeDropdown @p0",
-                CommandType.Text,
-                new[] { new SqlParameter("@p0", repUnit.ToString()) });
+            DataTable dt = dbConCrUser.ExecuteDataTable(RepLookupSql, CommandType.Text);
 
             var list = new DataTable();
             list.Columns.Add("Id", typeof(int));
@@ -451,28 +478,11 @@ namespace KDS_Thread.ThreadForm
                 }
             }
 
-            cmb.DataSource = list;
-            cmb.ValueMember = "Id";
-            cmb.DisplayMember = "Name";
+            cmb.Bind(list); // selects "All"
 
             // keep previous choice if still in the list, else default, else "All"
             string keep = previous != null ? previous.ToString() : defaultValue;
-            ApplyComboDefault(cmb, keep);
-        }
-
-        private void ApplyComboDefault(ComboBox cmb, string defaultValue)
-        {
-            if (cmb.Items.Count == 0) return;
-            if (!string.IsNullOrWhiteSpace(defaultValue))
-            {
-                try
-                {
-                    cmb.SelectedValue = defaultValue.Trim();
-                    if (cmb.SelectedIndex >= 0) return;
-                }
-                catch { }
-            }
-            cmb.SelectedIndex = 0;
+            cmb.TrySelect(keep);
         }
 
         private DateTime ResolveDefaultDate(string defaultValue)
@@ -502,9 +512,12 @@ namespace KDS_Thread.ThreadForm
             var dtp = c as DateTimePicker;
             if (dtp != null) return dtp.Value.Date;
 
-            var cmb = c as ComboBox;
+            var cmb = c as SearchableComboBox;
             if (cmb != null)
-                return cmb.SelectedValue ?? (object)DBNull.Value;
+            {
+                cmb.ResolveText(); // Enter key reaches Preview without leaving the box
+                return cmb.Value ?? DBNull.Value;
+            }
 
             var num = c as NumericUpDown;
             if (num != null)

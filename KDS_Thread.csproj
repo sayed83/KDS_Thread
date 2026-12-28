@@ -421,6 +421,7 @@
     <Compile Include="ThreadForm\frmDyeEntry.Designer.cs">
       <DependentUpon>frmDyeEntry.cs</DependentUpon>
     </Compile>
+    <Compile Include="ThreadForm\SearchableComboBox.cs" />
     <Compile Include="ThreadForm\frmDynamicReportGen.cs">
       <SubType>Form</SubType>
     </Compile>

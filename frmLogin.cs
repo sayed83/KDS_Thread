@@ -149,6 +149,9 @@ namespace KDS_Thread
 
                                 this.Hide();
                                 MDIMain frmMD = new MDIMain(isLogin);
+                                // The login form is only hidden: end the process when the main window closes,
+                                // otherwise KDS_Thread.exe keeps running and locks the next build
+                                frmMD.FormClosed += delegate { Application.Exit(); };
                                 frmMD.Show();
                             }
                             else

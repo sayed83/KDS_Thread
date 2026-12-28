@@ -36,6 +36,7 @@
             this.lblSeparator = new System.Windows.Forms.Label();
             this.lblReport = new System.Windows.Forms.Label();
             this.cmbReportList = new System.Windows.Forms.ComboBox();
+            this.chkCountWise = new System.Windows.Forms.CheckBox();
             this.pnlHost = new System.Windows.Forms.Panel();
             this.pnlParams = new System.Windows.Forms.TableLayoutPanel();
             this.btnPreview = new System.Windows.Forms.Button();
@@ -85,16 +86,17 @@
             this.pnlCard.Controls.Add(this.lblSeparator);
             this.pnlCard.Controls.Add(this.lblReport);
             this.pnlCard.Controls.Add(this.cmbReportList);
+            this.pnlCard.Controls.Add(this.chkCountWise);
             this.pnlCard.Controls.Add(this.pnlHost);
             this.pnlCard.Location = new System.Drawing.Point(20, 90);
             this.pnlCard.Name = "pnlCard";
-            this.pnlCard.Size = new System.Drawing.Size(720, 200);
+            this.pnlCard.Size = new System.Drawing.Size(720, 228);
             this.pnlCard.TabIndex = 1;
             //
             // lblSeparator
             //
             this.lblSeparator.BorderStyle = System.Windows.Forms.BorderStyle.Fixed3D;
-            this.lblSeparator.Location = new System.Drawing.Point(16, 62);
+            this.lblSeparator.Location = new System.Drawing.Point(16, 90);
             this.lblSeparator.Name = "lblSeparator";
             this.lblSeparator.Size = new System.Drawing.Size(686, 2);
             this.lblSeparator.TabIndex = 2;
@@ -125,10 +127,24 @@
             this.cmbReportList.TabIndex = 1;
             this.cmbReportList.SelectedIndexChanged += new System.EventHandler(this.cmbReportList_SelectedIndexChanged);
             //
+            // chkCountWise
+            //
+            this.chkCountWise.AutoSize = true;
+            this.chkCountWise.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.chkCountWise.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.chkCountWise.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(41)))), ((int)(((byte)(98)))), ((int)(((byte)(155)))));
+            this.chkCountWise.Location = new System.Drawing.Point(134, 54);
+            this.chkCountWise.Name = "chkCountWise";
+            this.chkCountWise.Size = new System.Drawing.Size(105, 24);
+            this.chkCountWise.TabIndex = 4;
+            this.chkCountWise.Text = "Count Wise";
+            this.chkCountWise.UseVisualStyleBackColor = true;
+            this.chkCountWise.CheckedChanged += new System.EventHandler(this.chkCountWise_CheckedChanged);
+            //
             // pnlHost
             //
             this.pnlHost.Controls.Add(this.pnlParams);
-            this.pnlHost.Location = new System.Drawing.Point(16, 74);
+            this.pnlHost.Location = new System.Drawing.Point(16, 102);
             this.pnlHost.Name = "pnlHost";
             this.pnlHost.Size = new System.Drawing.Size(686, 110);
             this.pnlHost.TabIndex = 3;
@@ -157,7 +173,7 @@
             this.btnPreview.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnPreview.Image = global::KDS_Thread.Properties.Resources.print;
             this.btnPreview.ImageAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnPreview.Location = new System.Drawing.Point(233, 308);
+            this.btnPreview.Location = new System.Drawing.Point(233, 336);
             this.btnPreview.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
             this.btnPreview.Name = "btnPreview";
             this.btnPreview.Size = new System.Drawing.Size(143, 44);
@@ -174,7 +190,7 @@
             this.btnRefresh.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnRefresh.Image = global::KDS_Thread.Properties.Resources.refresh_icon;
             this.btnRefresh.ImageAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnRefresh.Location = new System.Drawing.Point(384, 308);
+            this.btnRefresh.Location = new System.Drawing.Point(384, 336);
             this.btnRefresh.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
             this.btnRefresh.Name = "btnRefresh";
             this.btnRefresh.Size = new System.Drawing.Size(143, 44);
@@ -189,7 +205,7 @@
             this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.SystemColors.GradientInactiveCaption;
-            this.ClientSize = new System.Drawing.Size(760, 372);
+            this.ClientSize = new System.Drawing.Size(760, 400);
             this.Controls.Add(this.btnRefresh);
             this.Controls.Add(this.btnPreview);
             this.Controls.Add(this.pnlCard);
@@ -205,6 +221,7 @@
             this.pnlHeader.ResumeLayout(false);
             this.pnlHeader.PerformLayout();
             this.pnlCard.ResumeLayout(false);
+            this.pnlCard.PerformLayout();
             this.pnlHost.ResumeLayout(false);
             this.pnlHost.PerformLayout();
             this.ResumeLayout(false);
@@ -220,6 +237,7 @@
         private System.Windows.Forms.Label lblSeparator;
         private System.Windows.Forms.Label lblReport;
         private System.Windows.Forms.ComboBox cmbReportList;
+        private System.Windows.Forms.CheckBox chkCountWise;
         private System.Windows.Forms.Panel pnlHost;
         private System.Windows.Forms.TableLayoutPanel pnlParams;
         private System.Windows.Forms.Button btnPreview;
