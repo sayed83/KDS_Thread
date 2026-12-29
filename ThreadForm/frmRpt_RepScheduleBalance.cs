@@ -25,35 +25,116 @@ namespace KDS_Thread.ThreadForm
             InitializeComponent();
         }
 
-        private void frmRpt_RepScheduleBalance_Load(object sender, EventArgs e)
+        // Textboxes the user typed in before their list had arrived.
+        private readonly HashSet<TextBox> pendingFilter = new HashSet<TextBox>();
+        private bool isListErrorShown = false;
+
+        private async void frmRpt_RepScheduleBalance_Load(object sender, EventArgs e)
         {
             dtGvRepresentative.Visible = false;
             dtgvCount.Visible = false;
             dtGvCustomer.Visible = false;
             gridShade.Visible = false;
             gvRetailer.Visible = false;
-            int Unit = Convert.ToInt32(frmLogin.UserLocation.ToString());
 
-            dbConCrUser.FillComboBox(cmbZone, @"SELECT 0 as Id,'All' as Loc_Name
+            // Until Unit/Zone are loaded there is no valid selection to report on.
+            SetFilterControlsEnabled(false);
+            try
+            {
+                int Unit = Convert.ToInt32(frmLogin.UserLocation.ToString());
+
+                LoadList(gridShade, txtShade, txtShade_TextChanged, @"EXEC T_Get_List_Shade_Proc '" + Unit + "'");
+                LoadList(gvRetailer, txtRetailer, txtRetailer_TextChanged, @"EXEC T_Get_List_Retailer_Proc '" + Unit + "'");
+                LoadList(dtGvCustomer, txtCustomer, txtCustomer_TextChanged, @"EXEC T_Get_List_Customer_Proc '" + Unit + "'");
+                LoadList(dtGvRepresentative, txtRep, txtRep_TextChanged, @"EXEC T_Get_Customer_SalesRep_Proc 0, 2");
+                LoadList(dtgvCount, txtCount, txtCount_TextChanged, @"EXEC T_Get_List_Product_Proc '" + Unit + "'");
+
+                DataTable locations = await QueryAsync(@"SELECT 0 as Id,'All' as Loc_Name
                                           UNION ALL
                                           SELECT Id,Loc_Name FROM dbo.location_info");
+                if (IsDisposed) return;
 
-            cmbZone.SelectedItem = "All";
+                BindLocationCombo(cmbZone, locations.Copy());
+                BindLocationCombo(cmbUnit, locations);
+                SelectAllLocations();
 
-            dbConCrUser.FillComboBox(cmbUnit, @"SELECT 0 as Id,'All' as Loc_Name
-                                          UNION ALL
-                                          SELECT Id,Loc_Name FROM dbo.location_info");
+                SetFilterControlsEnabled(true);
+            }
+            catch (Exception ex)
+            {
+                if (!IsDisposed)
+                    MessageBox.Show(ex.Message + Environment.NewLine + "Please close this form and open it again.",
+                        "Data Load Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
 
+        private void SetFilterControlsEnabled(bool enabled)
+        {
+            cmbUnit.Enabled = enabled;
+            cmbZone.Enabled = enabled;
+            btnPreview.Enabled = enabled;
+            btnRefresh.Enabled = enabled;
+        }
 
-            dbConCrUser.FillDataGridView(dtGvRepresentative, @"EXEC [dbo].[T_Get_RepresentativeDropdown] '" + Unit + "'");
+        private static void BindLocationCombo(ComboBox cmb, DataTable locations)
+        {
+            cmb.DisplayMember = "Loc_Name";
+            cmb.ValueMember = "Id";
+            cmb.DataSource = locations;
+        }
 
-            //cmbUnit.SelectedValue = Unit;
-            dbConCrUser.FillDataGridView(gridShade, @"EXEC T_Get_List_Shade_Proc '" + Unit + "'");
-            dbConCrUser.FillDataGridView(gvRetailer, @"EXEC T_Get_List_Retailer_Proc '" + Unit + "'");
-            dbConCrUser.FillDataGridView(dtGvCustomer, @"EXEC T_Get_List_Customer_Proc '" + Unit + "'");
-            dbConCrUser.FillDataGridView(dtGvRepresentative, @"EXEC T_Get_Customer_SalesRep_Proc 0, 2");
-            dbConCrUser.FillDataGridView(dtgvCount, @"EXEC T_Get_List_Product_Proc '" + Unit + "'");
+        // The combos are data bound, so SelectedItem = "All" matches nothing;
+        // "All" has to be selected by its Id, 0.
+        private void SelectAllLocations()
+        {
+            cmbUnit.SelectedValue = 0;
+            cmbZone.SelectedValue = 0;
+        }
 
+        // Runs the query on a background thread with its own connection (the shared
+        // DBCon cannot serve parallel queries). Retries when chosen as deadlock victim.
+        private Task<DataTable> QueryAsync(string sql)
+        {
+            return Task.Run(() =>
+            {
+                for (int attempt = 1; ; attempt++)
+                {
+                    try
+                    {
+                        return dbConCrUser.ExecuteDataTable(sql, CommandType.Text);
+                    }
+                    catch (SqlException ex) when (ex.Number == 1205 && attempt < 3)
+                    {
+                        System.Threading.Thread.Sleep(500);
+                    }
+                }
+            });
+        }
+
+        private async void LoadList(DataGridView grid, TextBox filterBox, EventHandler applyFilter, string sql)
+        {
+            try
+            {
+                DataTable table = await QueryAsync(sql);
+                if (IsDisposed) return;
+
+                grid.DataSource = table;
+                if (pendingFilter.Remove(filterBox))
+                {
+                    // Filter even if the user has moved on: re-entering the textbox
+                    // picks the first row, which must be a match. Open it only if focused.
+                    applyFilter(filterBox, EventArgs.Empty);
+                    if (!filterBox.Focused) grid.Visible = false;
+                }
+            }
+            catch (Exception ex)
+            {
+                // The lists load in parallel; show one message, not one per list.
+                if (IsDisposed || isListErrorShown) return;
+                isListErrorShown = true;
+                MessageBox.Show(ex.Message, "Data Load Error");
+                isListErrorShown = false;
+            }
         }
 
         //------ Start Shade Part
@@ -84,6 +165,12 @@ namespace KDS_Thread.ThreadForm
                 if (txtShade.Text.Trim() != "")
                 {
                     var dataTable = (DataTable)gridShade.DataSource;
+                    if (dataTable == null)
+                    {
+                        // Still loading; LoadList applies the filter when it arrives.
+                        pendingFilter.Add(txtShade);
+                        return;
+                    }
                     if (dataTable != null && dataTable.Rows.Count > 0)
                     {
                         var dataView = dataTable.DefaultView;
@@ -177,6 +264,12 @@ namespace KDS_Thread.ThreadForm
                 if (txtRep.Text.Trim() != "")
                 {
                     var dataTable = (DataTable)dtGvRepresentative.DataSource;
+                    if (dataTable == null)
+                    {
+                        // Still loading; LoadList applies the filter when it arrives.
+                        pendingFilter.Add(txtRep);
+                        return;
+                    }
                     if (dataTable != null && dataTable.Rows.Count > 0)
                     {
                         var dataView = dataTable.DefaultView;
@@ -274,6 +367,12 @@ namespace KDS_Thread.ThreadForm
                 if (txtCount.Text.Trim() != "")
                 {
                     var dataTable = (DataTable)dtgvCount.DataSource;
+                    if (dataTable == null)
+                    {
+                        // Still loading; LoadList applies the filter when it arrives.
+                        pendingFilter.Add(txtCount);
+                        return;
+                    }
                     if (dataTable != null && dataTable.Rows.Count > 0)
                     {
                         var dataView = dataTable.DefaultView;
@@ -367,6 +466,12 @@ namespace KDS_Thread.ThreadForm
                 if (txtCustomer.Text.Trim() != "")
                 {
                     var dataTable = (DataTable)dtGvCustomer.DataSource;
+                    if (dataTable == null)
+                    {
+                        // Still loading; LoadList applies the filter when it arrives.
+                        pendingFilter.Add(txtCustomer);
+                        return;
+                    }
                     //dataTable.Columns[1].ColumnMapping = MappingType.Hidden;
                     if (dataTable != null && dataTable.Rows.Count > 0)
                     {
@@ -466,6 +571,12 @@ namespace KDS_Thread.ThreadForm
                     if (txtRetailer.Text.Trim() != "")
                     {
                         var dataTable = (DataTable)gvRetailer.DataSource;
+                    if (dataTable == null)
+                    {
+                        // Still loading; LoadList applies the filter when it arrives.
+                        pendingFilter.Add(txtRetailer);
+                        return;
+                    }
                         //dataTable.Columns[1].ColumnMapping = MappingType.Hidden;
                         if (dataTable != null && dataTable.Rows.Count > 0)
                         {
@@ -694,8 +805,7 @@ namespace KDS_Thread.ThreadForm
             dtgvCount.Visible = false;
             gvRetailer.Visible = false;
 
-            cmbUnit.SelectedItem = "All";
-            cmbZone.SelectedItem = "All";
+            SelectAllLocations();
 
             txtCustomer.Text = "";
             txtRep.Text = "";

@@ -16,6 +16,19 @@ namespace KDS_Thread
         private clsCommonFunctions dbConCrUser = new clsCommonFunctions();
         public DateTime cTime;
         private bool isLogin = true;
+
+        private static Icon appIcon;
+        // The main window's icon, read from resources without creating an MDIMain
+        // (which would build the whole form and open a database helper).
+        public static Icon AppIcon
+        {
+            get
+            {
+                if (appIcon == null)
+                    appIcon = (Icon)new ComponentResourceManager(typeof(MDIMain)).GetObject("$this.Icon");
+                return appIcon;
+            }
+        }
         public MDIMain(bool isLoggedin)
         {
             InitializeComponent();

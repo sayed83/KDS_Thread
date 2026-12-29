@@ -30,8 +30,7 @@ namespace KDS_Thread
 
         private void frmLogin_Load(object sender, EventArgs e)
         {
-            MDIMain md = new MDIMain(true);
-            this.Icon = md.Icon;
+            this.Icon = MDIMain.AppIcon;
             //cmbUnit.SelectedItem = "Select";
 
             lblVersion.Text = "Version : " + GetPublishedVersion().ToString();

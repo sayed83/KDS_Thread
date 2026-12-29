@@ -143,8 +143,13 @@ namespace KDS_Thread.ThreadForm
                 if (IsDisposed || listVersion[grid] != version) return;
 
                 grid.DataSource = table;
-                if (pendingFilter.Remove(filterBox) && filterBox.Focused)
+                if (pendingFilter.Remove(filterBox))
+                {
+                    // Filter even if the user has moved on: re-entering the textbox
+                    // picks the first row, which must be a match. Open it only if focused.
                     applyFilter(filterBox, EventArgs.Empty);
+                    if (!filterBox.Focused) grid.Visible = false;
+                }
             }
             catch (Exception ex)
             {
@@ -940,8 +945,6 @@ namespace KDS_Thread.ThreadForm
             frmLoader load = new frmLoader();
             ReportDocument cryReport = new ReportDocument();
             frmReportLoader rptForm = new frmReportLoader();
-            SqlDataReader dtRdr;
-            int Row = 0;
             int Zone = Convert.ToInt32(cmbZone.SelectedValue);
             int Unit = Convert.ToInt32(cmbUnit.SelectedValue);
             string Shade = txtShade.Text.Trim();
@@ -951,21 +954,34 @@ namespace KDS_Thread.ThreadForm
                 load.Show();
                 load.TopMost = true;
 
-                dtRdr = dbConCrUser.DBRetrieveFunction("EXEC T_Rpt_DeliveryScheduleSummary_Proc '" + dtFromDate.Text + "','" + dtToDate.Text + "','" + Shade + "','" + OrderId + "'," +
-                    "'" + ProductId_glb + "','" + Unit + "','" + CustomerId_glb + "','" + RepId_glb + "','" + Zone + "','"+ RetailerId_glb + "'");
-                while (dtRdr.Read())
-                {
-                    Row++;
-                }
+                // Fetch once and hand the rows to Crystal. If Crystal opened its own
+                // connection it would run the procedure again, and a failure there only
+                // shows as "Database Connector Error" without the real reason.
+                DataTable reportData = dbConCrUser.ExecuteDataTable("T_Rpt_DeliveryScheduleSummary_Proc",
+                    CommandType.StoredProcedure, new[]
+                    {
+                        new SqlParameter("@FromDate", dtFromDate.Text),
+                        new SqlParameter("@ToDate", dtToDate.Text),
+                        new SqlParameter("@Shade", Shade),
+                        new SqlParameter("@OrderId", OrderId),
+                        new SqlParameter("@ProductId", ProductId_glb),
+                        new SqlParameter("@Unit", Unit),
+                        new SqlParameter("@CusId", CustomerId_glb),
+                        new SqlParameter("@RepId", RepId_glb),
+                        new SqlParameter("@Zone", Zone),
+                        new SqlParameter("@RetailerId", RetailerId_glb)
+                    });
 
-                if (Row == 0)
+                if (reportData.Rows.Count == 0)
                 {
                     MessageBox.Show("There are no data available to show report.", "Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     load.Close();
                     return;
                 }
                 cryReport.Load(Application.StartupPath + @"\Report\DeliveryScheduleRegister.rpt");
+                cryReport.SetDataSource(reportData);
 
+                // The report still declares these parameters; unset ones would prompt the user.
                 cryReport.SetParameterValue("@FromDate", dtFromDate.Text);
                 cryReport.SetParameterValue("@ToDate", dtToDate.Text);
                 cryReport.SetParameterValue("@Shade", Shade);
@@ -977,8 +993,6 @@ namespace KDS_Thread.ThreadForm
                 cryReport.SetParameterValue("@Zone", Zone);
                 cryReport.SetParameterValue("@RetailerId", RetailerId_glb);
 
-
-                dbConCrUser.SetReportLogon(cryReport);
                 rptForm.crViewer.ReportSource = cryReport;
 
                 rptForm.Text = "Delivery Schedule Register Report";

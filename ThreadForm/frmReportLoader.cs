@@ -18,8 +18,7 @@ namespace KDS_Thread.ThreadForm
 
         private void frmReportLoader_Load(object sender, EventArgs e)
         {
-            MDIMain mm = new MDIMain(true);
-            this.Icon = mm.Icon;
+            this.Icon = MDIMain.AppIcon;
             
         }
     }

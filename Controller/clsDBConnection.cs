@@ -49,8 +49,29 @@ namespace KDS_Thread
         //Real connection 
 
 
-        // Private to public 
+        private static readonly object connectionLock = new object();
+        private static string cachedConnectionString = null;
+
+        // Pings only until a server answers, then reuses that server until the app
+        // closes. A failure is not remembered, so the next call pings again.
         private static string getConnectionString()
+        {
+            lock (connectionLock)
+            {
+                if (cachedConnectionString != null)
+                    return cachedConnectionString;
+
+                DBHostConnected = "";
+                string connectionString = FindConnectionString();
+                if (DBHostConnected != "")
+                    cachedConnectionString = connectionString;
+
+                return connectionString;
+            }
+        }
+
+        // Private to public 
+        private static string FindConnectionString()
         {
             //WebClient wc = new WebClient();
             //string strValue, strAddress = "http://" + ConnectionServer + "/NSD/btn_pms.dat";
